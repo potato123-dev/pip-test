@@ -275,10 +275,31 @@ function resetSession() {
   try { as.type = 'auto'; } catch (e) {}
   try { as.type = 'ambient'; } catch (e) {}
 }
+/* 再生 → だめなら同じ位置で動画を読み込み直して再生（PiPを閉じたときと同じリセットをページ側でやる） */
+let reloading = false;
+function hardResume() {
+  if (!v.getAttribute('src') || reloading) return;
+  resetSession();
+  const t = v.currentTime;
+  v.play().catch(() => {});
+  setTimeout(() => {
+    if (!v.paused && v.currentTime !== t) return;
+    reloading = true;
+    const src = v.currentSrc || v.src;
+    const onMeta = () => {
+      v.removeEventListener('loadedmetadata', onMeta);
+      try { v.currentTime = t; } catch (e) {}
+      resetSession();
+      v.play().catch(() => {}).finally(() => { reloading = false; });
+    };
+    v.addEventListener('loadedmetadata', onMeta);
+    setTimeout(() => { reloading = false; }, 8000);
+    v.src = src; v.load();
+  }, 800);
+}
 function tryResume() {
   if (!v.paused || !v.getAttribute('src')) { clearInterval(retryTimer); return; }
-  resetSession();
-  v.play().catch(() => {});
+  hardResume();
 }
 v.addEventListener('pause', () => {
   if (v.ended || !v.getAttribute('src')) return;
@@ -306,6 +327,14 @@ $('auto').addEventListener('click', () => {
   if (!auto) clearInterval(retryTimer);
 });
 $('auto').setAttribute('aria-pressed', auto);
+
+/* PiPやロック画面の▶︎をこのページで受け取る */
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  try { ms.setActionHandler('play', () => { hiddenPause = false; hardResume(); }); } catch (e) {}
+  try { ms.setActionHandler('pause', () => { clearInterval(retryTimer); v.pause(); }); } catch (e) {}
+  try { ms.setActionHandler('nexttrack', () => next(false)); } catch (e) {}
+}
 
 v.addEventListener('playing', () => { clearInterval(retryTimer); v.playbackRate = +$('rate').value; msg('再生中（' + (idx + 1) + ' / ' + list.length + '）'); });
 v.addEventListener('ended', () => { if (!ending) { ending = true; next(true); } });
