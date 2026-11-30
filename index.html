@@ -8,10 +8,10 @@
 <style>
 /*
 VOICE: 道具。開いてすぐURLを貼って再生できる
-IDEA: ほかの音と混ぜて鳴らす（ambient）小さなプレーヤー
+IDEA: ほかの音と混ぜて鳴らす（ambient）小さなプレーヤー＋再生リスト
 PICTURE: プレーヤー本体を上に大きく
 COLOUR and TYPE: アルミ #e9eaec / 黒 / オレンジ #ff4f00、夜は #141517。Geist + ヒラギノ
-LAYOUT: 1カラム。プレーヤー→URL→操作→履歴
+LAYOUT: 1カラム。プレーヤー→URL→操作→再生リスト→履歴
 */
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5b5f66,#9a9ea6);--line:light-dark(#cfd1d5,#2e3136);--acc:#ff4f00;--bad:light-dark(#c2260b,#ff7a59)}
 *{box-sizing:border-box;min-width:0}
@@ -21,24 +21,33 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,"Hiragin
 h1{font-size:22px;margin:0 0 12px;font-weight:700}
 .stage{background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;position:relative}
 video{width:100%;height:100%;display:block;background:#000}
+#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:#9a9ea6;font-size:15px;text-align:center;padding:16px;pointer-events:none}
 form{display:flex;gap:8px;margin-top:12px}
 input[type=url]{flex:1;font:inherit;font-size:16px;min-height:48px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button,.file{font:inherit;font-size:16px;min-height:48px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button,.file{font:inherit;font-size:16px;min-height:48px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 button:focus-visible,input:focus-visible,.file:focus-within,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .row>*{flex:1 1 auto}
+.file{position:relative}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 select{font:inherit;font-size:16px;min-height:48px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 #msg{font-size:14px;color:var(--mute);margin:10px 0 0;min-height:1.6em}
 #msg.err{color:var(--bad)}
 section{margin-top:20px}
-h2{font-size:16px;margin:0 0 8px}
-#hist{list-style:none;margin:0;padding:0}
-#hist li{display:flex;gap:6px;border-top:1px solid var(--line);padding:6px 0;align-items:center}
-#hist .go{flex:1;justify-content:flex-start;background:none;border:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left;font-size:14px;line-height:48px}
-#hist .del{flex:none;width:48px;padding:0;color:var(--mute)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+h2{font-size:16px;margin:0}
+.head .tools{display:flex;gap:6px}
+.head .tools button{min-height:40px;font-size:14px;padding:0 12px}
+ul{list-style:none;margin:0;padding:0}
+li.it{display:flex;gap:6px;border-top:1px solid var(--line);padding:4px 0;align-items:center}
+li.it .go{flex:1;justify-content:flex-start;background:none;border:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left;font-size:14px;line-height:44px}
+li.it .sm{flex:none;width:44px;min-height:44px;padding:0;color:var(--mute)}
+li.cur .go{color:var(--acc);font-weight:700}
+li.cur .go::before{content:"▶ "}
+li.none{color:var(--mute);font-size:14px;padding:8px 4px;border-top:1px solid var(--line)}
 .note{font-size:13px;color:var(--mute);margin:16px 0 0}
 </style>
 </head>
@@ -47,17 +56,18 @@ h2{font-size:16px;margin:0 0 8px}
   <h1>ながらPiP</h1>
   <div class="stage">
     <video id="v" playsinline controls autopictureinpicture preload="metadata"></video>
-    <iframe id="yt" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+    <iframe id="yt" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
     <div class="empty" id="empty">動画のURLを貼って「開く」</div>
   </div>
 
   <form id="f">
     <input type="url" id="url" placeholder="https://…/video.mp4 または .m3u8" autocomplete="off" inputmode="url">
     <button class="main" type="submit">開く</button>
+    <button type="button" id="add">＋リスト</button>
   </form>
   <div class="row">
     <button id="paste" type="button">貼り付けて開く</button>
-    <label class="file">ファイル<input type="file" id="file" accept="video/*"></label>
+    <label class="file">ファイル<input type="file" id="file" accept="video/*" multiple></label>
     <button id="pip" type="button">PiP</button>
     <select id="rate" aria-label="再生速度">
       <option value="0.75">0.75×</option><option value="1" selected>1×</option>
@@ -67,21 +77,32 @@ h2{font-size:16px;margin:0 0 8px}
   <p id="msg"></p>
 
   <section>
-    <h2>最近開いたURL</h2>
+    <div class="head">
+      <h2>再生リスト</h2>
+      <div class="tools">
+        <button id="next" type="button">次へ</button>
+        <button id="loop" type="button" aria-pressed="false">ループ</button>
+        <button id="clear" type="button">空にする</button>
+      </div>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  <section>
+    <div class="head"><h2>最近開いたURL</h2></div>
     <ul id="hist"></ul>
   </section>
 
-  <p class="note">ほかのアプリの音と混ぜて再生します（ambient）。iPhoneの消音スイッチがオンだと音が出ません。YouTubeのURLは埋め込みプレーヤーで開きます（▶︎→全画面→PiP）。ほかのサイトはmp4やm3u8など動画そのもののURLを使ってください。</p>
+  <p class="note">再生が終わると、リストの次の動画を自動で再生します。ほかのアプリの音と混ぜて再生します（ambient）。消音スイッチがオンだと音が出ません。ファイルはページを閉じるとリストから消えます。</p>
 </div>
 
 <script>
 {
-const v = document.getElementById('v');
-const urlIn = document.getElementById('url');
-const msgEl = document.getElementById('msg');
-const histEl = document.getElementById('hist');
+const $ = id => document.getElementById(id);
+const v = $('v'), yt = $('yt'), urlIn = $('url'), msgEl = $('msg');
 const as = navigator.audioSession;
-const KEY = 'nagara-pip-hist';
+const HK = 'nagara-pip-hist', LK = 'nagara-pip-list', OK = 'nagara-pip-loop';
+let list = [], idx = -1, loop = false, ending = false;
 
 function msg(t, err) { msgEl.textContent = t; msgEl.className = err ? 'err' : ''; }
 function ambient() {
@@ -89,23 +110,10 @@ function ambient() {
   try { as.type = 'ambient'; } catch (e) {}
   return as.type === 'ambient';
 }
-function getHist() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
-function setHist(h) { try { localStorage.setItem(KEY, JSON.stringify(h.slice(0, 10))); } catch (e) {} }
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
+function save(k, val) { try { localStorage.setItem(k, JSON.stringify(val)); } catch (e) {} }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function renderHist() {
-  const h = getHist();
-  histEl.innerHTML = h.length
-    ? h.map((u, i) => `<li><button class="go" data-i="${i}">${esc(u)}</button><button class="del" data-d="${i}" aria-label="削除">✕</button></li>`).join('')
-    : '<li style="color:var(--mute);font-size:14px">まだありません</li>';
-}
-histEl.addEventListener('click', e => {
-  const h = getHist();
-  const go = e.target.closest('[data-i]'), del = e.target.closest('[data-d]');
-  if (go) { const u = h[+go.dataset.i]; urlIn.value = u; open(u); }
-  if (del) { h.splice(+del.dataset.d, 1); setHist(h); renderHist(); }
-});
 
-const yt = document.getElementById('yt');
 function ytId(u) {
   try {
     const x = new URL(u), host = x.hostname.replace(/^(www|m|music)\./, '');
@@ -118,46 +126,119 @@ function ytId(u) {
   } catch (e) {}
   return null;
 }
-function showYT(id) {
-  v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
-  yt.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) + '?playsinline=0&rel=0';
-  yt.hidden = false;
-  document.getElementById('empty').hidden = true;
-  msg('YouTube：▶︎で全画面になったら、左上のPiPボタンを押してください');
-}
-function hideYT() { if (!yt.hidden) { yt.src = 'about:blank'; yt.hidden = true; } v.hidden = false; }
-
-function open(u) {
+function makeItem(u) {
   u = (u || '').trim();
-  if (!/^https?:\/\//i.test(u)) { msg('http(s):// で始まるURLを入れてください', true); return; }
-  ambient();
-  const h0 = getHist().filter(x => x !== u); h0.unshift(u); setHist(h0); renderHist();
-  const id = ytId(u);
-  if (id) { showYT(id); return; }
-  hideYT();
-  if (/tiktok\.com|nicovideo\.jp/i.test(u)) msg('動画サイトのページURLは再生できないことが多いです。試してみます…', true);
-  else msg('読み込み中…');
-  if (v.dataset.blob) { URL.revokeObjectURL(v.dataset.blob); delete v.dataset.blob; }
-  v.src = u; v.playbackRate = +document.getElementById('rate').value;
-  document.getElementById('empty').hidden = true;
-  v.play().catch(() => msg('▶︎ を押して再生してください'));
+  if (!/^https?:\/\//i.test(u)) { msg('http(s):// で始まるURLを入れてください', true); return null; }
+  let label = u;
+  try { const x = new URL(u); label = decodeURIComponent(x.pathname.split('/').pop() || x.hostname) + ' — ' + x.hostname; } catch (e) {}
+  return { src: u, label, file: false };
 }
 
-document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); open(urlIn.value); });
-document.getElementById('paste').addEventListener('click', async () => {
-  try { const t = await navigator.clipboard.readText(); urlIn.value = t.trim(); open(t); }
+/* ---------- 再生 ---------- */
+function stopYT() { if (!yt.hidden) { yt.src = 'about:blank'; yt.hidden = true; } }
+function playAt(i) {
+  if (i < 0 || i >= list.length) return;
+  idx = i; ending = false;
+  const it = list[i];
+  ambient();
+  $('empty').hidden = true;
+  const id = it.file ? null : ytId(it.src);
+  if (id) {
+    v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
+    yt.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) +
+      '?playsinline=0&rel=0&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+    yt.hidden = false;
+    msg('YouTube：▶︎で全画面になったら、左上のPiPボタンを押してください');
+  } else {
+    stopYT(); v.hidden = false;
+    v.src = it.src; v.playbackRate = +$('rate').value;
+    msg('読み込み中…');
+    v.play().catch(() => msg('▶︎ を押して再生してください'));
+  }
+  render();
+}
+function next(auto) {
+  if (idx + 1 < list.length) return playAt(idx + 1);
+  if (loop && list.length) return playAt(0);
+  if (auto) msg('リストの最後まで再生しました');
+  else msg('次の動画はありません');
+}
+function addHist(u) { const h = load(HK, []).filter(x => x !== u); h.unshift(u); save(HK, h.slice(0, 10)); }
+function persist() { save(LK, { list: list.filter(x => !x.file), idx: list[idx] && !list[idx].file ? list.filter(x => !x.file).indexOf(list[idx]) : -1 }); }
+
+/* ---------- 表示 ---------- */
+function render() {
+  $('list').innerHTML = list.length
+    ? list.map((it, i) => `<li class="it${i === idx ? ' cur' : ''}"><button class="go" data-p="${i}">${esc((it.file ? '［ファイル］' : '') + it.label)}</button><button class="sm" data-up="${i}" aria-label="上へ">↑</button><button class="sm" data-rm="${i}" aria-label="削除">✕</button></li>`).join('')
+    : '<li class="none">「＋リスト」で動画を追加すると、順番に再生します</li>';
+  const h = load(HK, []);
+  $('hist').innerHTML = h.length
+    ? h.map((u, i) => `<li class="it"><button class="go" data-h="${i}">${esc(u)}</button><button class="sm" data-ha="${i}" aria-label="リストに追加">＋</button><button class="sm" data-hd="${i}" aria-label="削除">✕</button></li>`).join('')
+    : '<li class="none">まだありません</li>';
+  persist();
+}
+
+/* ---------- 操作 ---------- */
+function openNow(u) {
+  const it = makeItem(u); if (!it) return;
+  addHist(it.src);
+  list.splice(idx + 1, 0, it);
+  playAt(idx + 1);
+}
+function addToList(u) {
+  const it = makeItem(u); if (!it) return;
+  addHist(it.src);
+  list.push(it);
+  if (idx < 0 && v.paused && yt.hidden) playAt(list.length - 1);
+  else { msg('リストに追加しました（' + list.length + '本）'); render(); }
+}
+
+$('f').addEventListener('submit', e => { e.preventDefault(); openNow(urlIn.value); urlIn.value = ''; });
+$('add').addEventListener('click', () => { addToList(urlIn.value); urlIn.value = ''; });
+$('paste').addEventListener('click', async () => {
+  try { const t = await navigator.clipboard.readText(); openNow(t); }
   catch (e) { msg('貼り付けできませんでした。入力欄に直接貼ってください', true); urlIn.focus(); }
 });
-document.getElementById('file').addEventListener('change', e => {
-  const f = e.target.files[0]; if (!f) return;
-  ambient(); hideYT();
-  if (v.dataset.blob) URL.revokeObjectURL(v.dataset.blob);
-  v.dataset.blob = URL.createObjectURL(f); v.src = v.dataset.blob;
-  document.getElementById('empty').hidden = true;
-  msg('ファイル: ' + f.name);
-  v.play().catch(() => msg('▶︎ を押して再生してください'));
+$('file').addEventListener('change', e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  const start = list.length;
+  files.forEach(f => list.push({ src: URL.createObjectURL(f), label: f.name, file: true }));
+  e.target.value = '';
+  if (idx < 0 || (v.paused && yt.hidden)) playAt(start);
+  else { msg(files.length + '本をリストに追加しました'); render(); }
 });
-document.getElementById('pip').addEventListener('click', async () => {
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.p) playAt(+b.dataset.p);
+  if (b.dataset.rm) {
+    const i = +b.dataset.rm, [it] = list.splice(i, 1);
+    if (it.file) URL.revokeObjectURL(it.src);
+    if (i < idx) idx--;
+    else if (i === idx) { idx--; if (!v.paused || !yt.hidden) next(false); }
+    render();
+  }
+  if (b.dataset.up) {
+    const i = +b.dataset.up; if (i === 0) return;
+    [list[i - 1], list[i]] = [list[i], list[i - 1]];
+    if (idx === i) idx--; else if (idx === i - 1) idx++;
+    render();
+  }
+});
+$('hist').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const h = load(HK, []);
+  if (b.dataset.h) openNow(h[+b.dataset.h]);
+  if (b.dataset.ha) addToList(h[+b.dataset.ha]);
+  if (b.dataset.hd) { h.splice(+b.dataset.hd, 1); save(HK, h); render(); }
+});
+$('next').addEventListener('click', () => next(false));
+$('loop').addEventListener('click', () => { loop = !loop; save(OK, loop); $('loop').setAttribute('aria-pressed', loop); });
+$('clear').addEventListener('click', () => {
+  list.forEach(it => it.file && URL.revokeObjectURL(it.src));
+  list = list[idx] ? [list[idx]] : []; idx = list.length ? 0 : -1;
+  render(); msg('再生中の動画以外をリストから消しました');
+});
+$('pip').addEventListener('click', async () => {
   ambient();
   try {
     if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
@@ -166,16 +247,33 @@ document.getElementById('pip').addEventListener('click', async () => {
     msg('この環境ではPiPを使えません', true);
   } catch (e) { msg('先に再生してからPiPを押してください', true); }
 });
-document.getElementById('rate').addEventListener('change', e => { v.playbackRate = +e.target.value; });
+$('rate').addEventListener('change', e => { v.playbackRate = +e.target.value; });
 
 v.addEventListener('play', ambient);
-v.addEventListener('playing', () => msg('再生中'));
-v.addEventListener('error', () => msg('再生できませんでした。動画そのもののURLか確認してください', true));
+v.addEventListener('playing', () => { v.playbackRate = +$('rate').value; msg('再生中（' + (idx + 1) + ' / ' + list.length + '）'); });
+v.addEventListener('ended', () => { if (!ending) { ending = true; next(true); } });
+v.addEventListener('error', () => { if (!v.getAttribute('src')) return; msg('再生できませんでした。次の動画へ進みます', true); if (!ending) { ending = true; setTimeout(() => next(true), 1500); } });
 
+/* YouTube埋め込みの終了検知 */
+yt.addEventListener('load', () => {
+  try { yt.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {}
+});
+window.addEventListener('message', e => {
+  if (!/^https:\/\/(www\.)?youtube\.com$/.test(e.origin) || yt.hidden) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+  const st = d && (d.event === 'onStateChange' ? d.info : d.info && d.info.playerState);
+  if (st === 0 && !ending) { ending = true; next(true); }
+});
+
+/* ---------- 起動 ---------- */
+loop = !!load(OK, false); $('loop').setAttribute('aria-pressed', loop);
+const saved = load(LK, { list: [], idx: -1 });
+list = (saved.list || []).filter(x => x && typeof x.src === 'string').map(x => ({ src: x.src, label: String(x.label || x.src), file: false }));
+render();
+if (saved.idx >= 0 && list[saved.idx]) { idx = saved.idx; render(); msg('前回のリストを読み込みました。タップで再生できます'); }
 if (!ambient()) msg('このブラウザはambientに未対応です。ほかの音と同時に流せないかもしれません', true);
-renderHist();
 const q = new URLSearchParams(location.search).get('url');
-if (q) { urlIn.value = q; open(q); }
+if (q) openNow(q);
 }
 </script>
 </body>
