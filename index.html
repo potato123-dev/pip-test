@@ -39,7 +39,7 @@ select{font:inherit;font-size:16px;min-height:48px;padding:0 10px;border-radius:
 section{margin-top:20px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 h2{font-size:16px;margin:0}
-.head .tools{display:flex;gap:6px}
+.head .tools{display:flex;gap:6px;flex-wrap:wrap}
 .head .tools button{min-height:40px;font-size:14px;padding:0 12px}
 ul{list-style:none;margin:0;padding:0}
 li.it{display:flex;gap:6px;border-top:1px solid var(--line);padding:4px 0;align-items:center}
@@ -82,6 +82,7 @@ li.none{color:var(--mute);font-size:14px;padding:8px 4px;border-top:1px solid va
       <div class="tools">
         <button id="next" type="button">次へ</button>
         <button id="loop" type="button" aria-pressed="false">ループ</button>
+        <button id="auto" type="button" aria-pressed="false">自動再開</button>
         <button id="clear" type="button">空にする</button>
       </div>
     </div>
@@ -93,7 +94,7 @@ li.none{color:var(--mute);font-size:14px;padding:8px 4px;border-top:1px solid va
     <ul id="hist"></ul>
   </section>
 
-  <p class="note">再生が終わると、リストの次の動画を自動で再生します。ほかのアプリの音と混ぜて再生します（ambient）。消音スイッチがオンだと音が出ません。ファイルはページを閉じるとリストから消えます。</p>
+  <p class="note">再生が終わると、リストの次の動画を自動で再生します。ほかのアプリの音と混ぜて再生します（ambient）。消音スイッチがオンだと音が出ません。ファイルはページを閉じるとリストから消えます。「自動再開」をオンにすると、カメラなどで止められたあと最大2分間、3秒ごとに再生を試します（自分でPiPを止めた場合も再開します）。</p>
 </div>
 
 <script>
@@ -266,8 +267,47 @@ $('pip').addEventListener('click', async () => {
 });
 $('rate').addEventListener('change', e => { v.playbackRate = +e.target.value; });
 
-v.addEventListener('play', ambient);
-v.addEventListener('playing', () => { v.playbackRate = +$('rate').value; msg('再生中（' + (idx + 1) + ' / ' + list.length + '）'); });
+/* ---------- カメラなどで止められたあとの復帰 ---------- */
+let hiddenPause = false, retryTimer = 0, retryUntil = 0, auto = !!load('nagara-pip-auto', false);
+/* 音声セッションを一度切り替えて作り直す（割り込みのあとPiPの▶︎が効かなくなるのを防ぐ） */
+function resetSession() {
+  if (!as) return;
+  try { as.type = 'auto'; } catch (e) {}
+  try { as.type = 'ambient'; } catch (e) {}
+}
+function tryResume() {
+  if (!v.paused || !v.getAttribute('src')) { clearInterval(retryTimer); return; }
+  resetSession();
+  v.play().catch(() => {});
+}
+v.addEventListener('pause', () => {
+  if (v.ended || !v.getAttribute('src')) return;
+  if (document.hidden || document.pictureInPictureElement === v) {
+    hiddenPause = true;
+    setTimeout(resetSession, 400);
+    if (auto) {
+      clearInterval(retryTimer);
+      retryUntil = Date.now() + 120000;
+      retryTimer = setInterval(() => { if (Date.now() > retryUntil) clearInterval(retryTimer); else tryResume(); }, 3000);
+    }
+  }
+});
+v.addEventListener('play', () => {
+  ambient();
+  if (!hiddenPause) return;
+  hiddenPause = false;
+  /* PiPの▶︎を押しても1秒たって進んでいなければ、セッションを作り直してもう一度再生 */
+  const t = v.currentTime;
+  setTimeout(() => { if (v.paused || v.currentTime === t) tryResume(); }, 1000);
+});
+$('auto').addEventListener('click', () => {
+  auto = !auto; save('nagara-pip-auto', auto);
+  $('auto').setAttribute('aria-pressed', auto);
+  if (!auto) clearInterval(retryTimer);
+});
+$('auto').setAttribute('aria-pressed', auto);
+
+v.addEventListener('playing', () => { clearInterval(retryTimer); v.playbackRate = +$('rate').value; msg('再生中（' + (idx + 1) + ' / ' + list.length + '）'); });
 v.addEventListener('ended', () => { if (!ending) { ending = true; next(true); } });
 v.addEventListener('error', () => { if (!v.getAttribute('src')) return; msg('再生できませんでした。次の動画へ進みます', true); if (!ending) { ending = true; setTimeout(() => next(true), 1500); } });
 
