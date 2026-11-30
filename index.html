@@ -53,7 +53,7 @@ li.none{color:var(--mute);font-size:14px;padding:8px 4px;border-top:1px solid va
 </head>
 <body>
 <div class="wrap">
-  <h1>ながらPiP <small style="font-size:13px;font-weight:500;color:var(--mute)">v9</small></h1>
+  <h1>ながらPiP <small style="font-size:13px;font-weight:500;color:var(--mute)">v10</small></h1>
   <div class="stage">
     <video id="v" playsinline controls autopictureinpicture preload="metadata"></video>
     <iframe id="yt" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -333,9 +333,15 @@ $('auto').setAttribute('aria-pressed', auto);
 /* 通話モード（実験）：マイクを使って通話に近い扱いにしてもらう。音はどこにも送らない */
 $('call').addEventListener('click', async () => {
   if (!callMode) {
+    /* ambient のままだとマイクを使えないので、先に通話用へ切り替える */
+    if (as) { try { as.type = 'play-and-record'; } catch (e) { try { as.type = 'auto'; } catch (e2) {} } }
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (e) { msg('マイクを使えませんでした（許可が必要です）', true); return; }
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      ambient();
+      msg('マイクを使えませんでした：' + (e && e.name ? e.name : '') + ' ' + (e && e.message ? e.message : ''), true);
+      return;
+    }
     callMode = true;
   } else {
     callMode = false;
