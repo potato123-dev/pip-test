@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiP同時再生テスト</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 計測器のように静かで正確。テスト道具として迷わせない
+IDEA: 音声セッション設定を切り替えて結果を読む「試験台」
+PICTURE: プレーヤーそのもの。下に操作、さらに下にイベントの記録
+COLOUR and TYPE: アルミ #e9eaec / 黒 / オレンジ #ff4f00、夜は #141517。Geist + ヒラギノ
+LAYOUT: 1カラム。タイトル→プレーヤー→設定→手順→ログ
+*/
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5b5f66,#9a9ea6);--line:light-dark(#cfd1d5,#2e3136);--acc:#ff4f00;--ok:light-dark(#127a3a,#4fd17f);--bad:light-dark(#c2260b,#ff7a59)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px) 48px}
+h1{font-size:clamp(26px,6vw,40px);line-height:1.1;margin:0 0 8px;font-weight:700;text-wrap:balance}
+h2{font-size:18px;margin:0 0 12px;font-weight:700}
+.lead{color:var(--mute);margin:0 0 20px}
+.stage{background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;position:relative}
+video{width:100%;height:100%;display:block;background:#000}
+.empty{position:absolute;color:#9a9ea6;font-size:15px;text-align:center;padding:16px;pointer-events:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+button,.file{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:focus-visible,.file:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto}
+.hint{color:var(--mute);font-size:14px;margin:10px 0 0}
+.status{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:15px;margin:0}
+.status dt{color:var(--mute)}.status dd{margin:0;text-align:right;font-weight:500;white-space:nowrap}
+.y{color:var(--ok)}.n{color:var(--bad)}
+ol{margin:0;padding-left:1.3em}ol li{margin:4px 0}
+.loghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.loghead h2{margin:0}
+#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:340px;overflow:auto}
+#log li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+#log time{color:var(--mute);font-variant-numeric:tabular-nums}
+#log .pause{color:var(--bad);font-weight:700}#log .play{color:var(--ok);font-weight:700}#log .pip{color:var(--acc);font-weight:700}
+.big{font-size:20px;font-weight:700;margin:0 0 6px}
+#verdict{border-left:4px solid var(--acc)}
+@media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>YouTubeと同時に流せるかテスト</h1>
+  <p class="lead">音声セッションの種類を変えて動画をPiPにし、YouTubeアプリで再生しても止まらないかを確かめます。Claudeアプリ内ではなく<strong>Safariで開いて</strong>試してください。</p>
+
+  <div class="stage">
+    <video id="v" playsinline controls autopictureinpicture></video>
+    <div class="empty" id="empty">動画を選ぶか「テスト映像」を押してください</div>
+  </div>
+  <div class="ctrl">
+    <label class="file">動画を選ぶ<input type="file" id="file" accept="video/*"></label>
+    <button id="gen">テスト映像</button>
+    <button class="main" id="play">再生</button>
+    <button id="pip">PiPにする</button>
+    <button id="mute" aria-pressed="false">ミュート</button>
+  </div>
+
+  <section>
+    <h2>音声セッションの種類</h2>
+    <div class="seg" id="seg"></div>
+    <p class="hint" id="segHint"></p>
+  </section>
+
+  <section id="verdict">
+    <p class="big" id="vText">まだテストしていません</p>
+    <p class="hint" style="margin:0">YouTubeで再生したあとに「一時停止」が記録されなければ成功です。</p>
+  </section>
+
+  <section>
+    <h2>この端末の対応状況</h2>
+    <dl class="status" id="status"></dl>
+  </section>
+
+  <section>
+    <h2>手順</h2>
+    <ol>
+      <li>種類を <strong>ambient</strong> にする（消音スイッチはオフに）</li>
+      <li>動画を選んで「再生」→「PiPにする」</li>
+      <li>ホームに戻ってYouTubeアプリを開き、動画を再生</li>
+      <li>PiPが流れ続けるか見る。Safariに戻ってログを確認</li>
+      <li>ほかの種類でも同じように試して比べる</li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="loghead"><h2>イベントの記録</h2><span><button id="copy">コピー</button> <button id="clear">消去</button></span></div>
+    <ul id="log"></ul>
+  </section>
+</div>
+
+<script>
+{
+const v = document.getElementById('v');
+const logEl = document.getElementById('log');
+const as = navigator.audioSession;
+const TYPES = [
+  ['auto', 'ブラウザ任せ（ふつうの動作）'],
+  ['ambient', 'ほかの音と混ぜる。消音スイッチで鳴らなくなる'],
+  ['transient', '短い効果音向け。ほかの音を一時的に小さくする'],
+  ['transient-solo', '短い音を単独で鳴らす。ほかの音を止める'],
+  ['playback', '再生アプリ向け。ほかの音を止める（YouTubeと同じ）']
+];
+let cur = 'ambient';
+try { cur = localStorage.getItem('pipmix-type') || 'ambient'; } catch (e) {}
+let pausedAfterLeave = false, hiddenAt = 0, stream = null, raf = 0, actx = null;
+
+function now() { const d = new Date(); return d.toTimeString().slice(0, 8); }
+function log(msg, cls) {
+  const li = document.createElement('li');
+  const t = document.createElement('time'); t.textContent = now();
+  const s = document.createElement('span'); s.textContent = msg; if (cls) s.className = cls;
+  li.append(t, s); logEl.prepend(li);
+}
+function verdict(text) { document.getElementById('vText').textContent = text; }
+
+function applyType() {
+  if (!as) return;
+  try {
+    as.type = cur;
+    log('audioSession.type を ' + cur + ' に設定 → 読み返し: ' + as.type, as.type === cur ? '' : 'pause');
+  } catch (e) { log('type設定失敗: ' + e.message, 'pause'); }
+  renderStatus();
+}
+function renderSeg() {
+  document.getElementById('seg').innerHTML = TYPES.map(([k]) =>
+    `<button data-k="${k}" aria-pressed="${k === cur}">${k}</button>`).join('');
+  document.getElementById('segHint').textContent = TYPES.find(t => t[0] === cur)[1];
+}
+document.getElementById('seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  cur = b.dataset.k;
+  try { localStorage.setItem('pipmix-type', cur); } catch (e) {}
+  renderSeg(); applyType();
+});
+
+function renderStatus() {
+  const pipStd = !!(document.pictureInPictureEnabled);
+  const pipWk = typeof v.webkitSupportsPresentationMode === 'function' && v.webkitSupportsPresentationMode('picture-in-picture');
+  const rows = [
+    ['navigator.audioSession', !!as],
+    ['現在のtype', as ? as.type : '—'],
+    ['セッション状態', as && as.state ? as.state : '—'],
+    ['PiP（標準API）', pipStd],
+    ['PiP（webkit）', !!pipWk],
+    ['埋め込み表示中', window.self !== window.top]
+  ];
+  document.getElementById('status').innerHTML = rows.map(([k, val]) => {
+    const txt = typeof val === 'boolean' ? (val ? 'はい' : 'いいえ') : String(val);
+    const cls = typeof val === 'boolean' ? ((k === '埋め込み表示中' ? !val : val) ? 'y' : 'n') : '';
+    return `<dt>${k}</dt><dd class="${cls}">${txt}</dd>`;
+  }).join('');
+}
+
+function stopGen() {
+  if (raf) cancelAnimationFrame(raf); raf = 0;
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  if (actx) { actx.close().catch(() => {}); actx = null; }
+}
+function loaded(name) {
+  document.getElementById('empty').hidden = true;
+  pausedAfterLeave = false; verdict('準備OK。再生してPiPにしてください');
+  log('読み込み: ' + name);
+}
+
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  stopGen(); v.srcObject = null;
+  if (v.dataset.url) URL.revokeObjectURL(v.dataset.url);
+  v.dataset.url = URL.createObjectURL(f);
+  v.src = v.dataset.url; v.loop = true;
+  loaded(f.name);
+});
+
+document.getElementById('gen').addEventListener('click', () => {
+  try {
+    stopGen(); applyType();
+    const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+    const g = c.getContext('2d'); const t0 = performance.now();
+    const draw = () => {
+      const s = (performance.now() - t0) / 1000;
+      g.fillStyle = '#141517'; g.fillRect(0, 0, 640, 360);
+      g.fillStyle = '#ff4f00'; g.fillRect(0, 300, (s % 4) / 4 * 640, 60);
+      g.fillStyle = '#e9eaec'; g.font = '700 96px Geist, sans-serif'; g.textAlign = 'center';
+      g.fillText(s.toFixed(1), 320, 200);
+      g.font = '24px sans-serif'; g.fillText(now(), 320, 260);
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    stream = c.captureStream(30);
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      actx = new AC();
+      const osc = actx.createOscillator(), gain = actx.createGain(), dest = actx.createMediaStreamDestination();
+      osc.frequency.value = 440; gain.gain.value = 0;
+      osc.connect(gain).connect(dest); osc.start();
+      for (let i = 0; i < 600; i++) { const at = actx.currentTime + i; gain.gain.setValueAtTime(0.15, at); gain.gain.setValueAtTime(0, at + 0.12); }
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    }
+    v.removeAttribute('src'); v.srcObject = stream;
+    loaded('テスト映像（1秒ごとにピッ）');
+  } catch (e) { log('テスト映像を作れませんでした: ' + e.message, 'pause'); }
+});
+
+document.getElementById('play').addEventListener('click', async () => {
+  applyType();
+  if (actx && actx.state === 'suspended') { try { await actx.resume(); } catch (e) {} }
+  try { await v.play(); } catch (e) { log('再生できません: ' + e.message, 'pause'); }
+});
+
+document.getElementById('pip').addEventListener('click', async () => {
+  try {
+    if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
+    if (v.requestPictureInPicture) { await v.requestPictureInPicture(); return; }
+    if (v.webkitSetPresentationMode) { v.webkitSetPresentationMode('picture-in-picture'); return; }
+    log('この環境ではPiPを使えません', 'pause');
+  } catch (e) { log('PiP失敗: ' + e.message, 'pause'); }
+});
+
+const muteBtn = document.getElementById('mute');
+muteBtn.addEventListener('click', () => {
+  v.muted = !v.muted; muteBtn.setAttribute('aria-pressed', v.muted);
+  log(v.muted ? 'ミュートにした' : 'ミュート解除');
+});
+
+v.addEventListener('play', () => log('再生開始', 'play'));
+v.addEventListener('pause', () => {
+  log('一時停止', 'pause');
+  if (document.hidden || hiddenAt) { pausedAfterLeave = true; verdict('✕ 止まりました（' + cur + '）'); }
+});
+v.addEventListener('enterpictureinpicture', () => log('PiPに入った', 'pip'));
+v.addEventListener('leavepictureinpicture', () => log('PiPを出た', 'pip'));
+v.addEventListener('webkitpresentationmodechanged', () => log('表示モード: ' + v.webkitPresentationMode, 'pip'));
+v.addEventListener('volumechange', () => muteBtn.setAttribute('aria-pressed', v.muted));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); log('Safariから離れた'); return; }
+  const sec = Math.round((Date.now() - hiddenAt) / 1000);
+  log('Safariに戻った（' + sec + '秒後）');
+  if (hiddenAt && !pausedAfterLeave && !v.paused) verdict('○ 止まらずに流れ続けました（' + cur + '）');
+  else if (hiddenAt && !pausedAfterLeave && v.paused) verdict('△ 止まっていました（' + cur + '）');
+  hiddenAt = 0; pausedAfterLeave = false; renderStatus();
+});
+if (as && as.addEventListener) as.addEventListener('statechange', () => { log('セッション状態: ' + as.state); renderStatus(); });
+
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = [...logEl.children].reverse().map(li => li.textContent.replace(/^(\d\d:\d\d:\d\d)/, '$1 ')).join('\n');
+  try { await navigator.clipboard.writeText('type=' + cur + '\n' + text); log('ログをコピーしました'); }
+  catch (e) { log('コピーできませんでした', 'pause'); }
+});
+document.getElementById('clear').addEventListener('click', () => { logEl.innerHTML = ''; });
+
+renderSeg(); renderStatus(); applyType();
+if (!as) log('このブラウザは navigator.audioSession に未対応です', 'pause');
+}
+</script>
+</body>
+</html>
