@@ -15,6 +15,7 @@ LAYOUT: 1カラム。プレーヤー→URL→操作→履歴
 */
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5b5f66,#9a9ea6);--line:light-dark(#cfd1d5,#2e3136);--acc:#ff4f00;--bad:light-dark(#c2260b,#ff7a59)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,16px) 40px}
 h1{font-size:22px;margin:0 0 12px;font-weight:700}
@@ -119,7 +120,7 @@ function ytId(u) {
 }
 function showYT(id) {
   v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
-  yt.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?playsinline=0&rel=0';
+  yt.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) + '?playsinline=0&rel=0';
   yt.hidden = false;
   document.getElementById('empty').hidden = true;
   msg('YouTube：▶︎で全画面になったら、左上のPiPボタンを押してください');
