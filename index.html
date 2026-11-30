@@ -135,19 +135,36 @@ function makeItem(u) {
 }
 
 /* ---------- 再生 ---------- */
-function stopYT() { if (!yt.hidden) { yt.src = 'about:blank'; yt.hidden = true; } }
+function stopYT() { if (!yt.hidden) { yt.src = 'about:blank'; yt.hidden = true; } ytLast = -9; clearTimeout(ytEndTimer); }
+const idOf = i => list[i] && !list[i].file ? ytId(list[i].src) : null;
+let ytLast = -9, ytEndTimer = 0;
+function ytCmd(func, args) {
+  try { yt.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch (e) {}
+}
+/* 同じプレーヤーのまま次のYouTube動画に切り替える（PiPを閉じないため） */
+function ytSwitch(i) {
+  idx = i; ending = false;
+  ytCmd('loadVideoById', [idOf(i)]);
+  msg('次のYouTube動画（' + (i + 1) + ' / ' + list.length + '）');
+  render();
+}
 function playAt(i) {
   if (i < 0 || i >= list.length) return;
+  const id = idOf(i);
+  if (id && !yt.hidden && ytLast !== -9) return ytSwitch(i);
   idx = i; ending = false;
   const it = list[i];
   ambient();
   $('empty').hidden = true;
-  const id = it.file ? null : ytId(it.src);
   if (id) {
     v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
+    /* 後ろに続くYouTube動画は playlist にまとめて、YouTube側で連続再生させる */
+    const rest = [];
+    for (let j = i + 1; j < list.length && idOf(j); j++) rest.push(idOf(j));
     yt.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) +
-      '?playsinline=0&rel=0&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
-    yt.hidden = false;
+      '?playsinline=0&rel=0&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) +
+      (rest.length ? '&playlist=' + rest.map(encodeURIComponent).join(',') : '');
+    yt.hidden = false; ytLast = -1;
     msg('YouTube：▶︎で全画面になったら、左上のPiPボタンを押してください');
   } else {
     stopYT(); v.hidden = false;
@@ -261,8 +278,25 @@ yt.addEventListener('load', () => {
 window.addEventListener('message', e => {
   if (!/^https:\/\/(www\.)?youtube\.com$/.test(e.origin) || yt.hidden) return;
   let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
-  const st = d && (d.event === 'onStateChange' ? d.info : d.info && d.info.playerState);
-  if (st === 0 && !ending) { ending = true; next(true); }
+  if (!d) return;
+  /* 今どの動画が流れているかをリストの表示に反映 */
+  const vid = d.info && d.info.videoData && d.info.videoData.video_id;
+  if (vid && idOf(idx) !== vid) {
+    for (let j = Math.max(idx, 0); j < list.length; j++) if (idOf(j) === vid) { idx = j; render(); break; }
+  }
+  const st = d.event === 'onStateChange' ? d.info : (d.info && typeof d.info.playerState === 'number' ? d.info.playerState : undefined);
+  if (st === undefined) return;
+  ytLast = st;
+  clearTimeout(ytEndTimer);
+  if (st !== 0) return;
+  /* プレイリストの途中なら YouTube が自分で次へ進むので、2秒待っても終わったままのときだけ動く */
+  ytEndTimer = setTimeout(() => {
+    if (ytLast !== 0 || ending) return;
+    ending = true;
+    if (idOf(idx + 1)) return ytSwitch(idx + 1);
+    if (loop && idOf(0) && idx + 1 >= list.length) return ytSwitch(0);
+    next(true);
+  }, 2000);
 });
 
 /* ---------- 起動 ---------- */
